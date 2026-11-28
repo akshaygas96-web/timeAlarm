@@ -31,11 +31,10 @@ class AlarmScheduleCalculatorTest {
         val actual = mutableListOf<String>()
         for (i in 0 until 14) {
             val next = AlarmScheduleCalculator.computeNextTriggerMillis(alarm, cursor)
-            assertNotNull(next)
-            val c = Calendar.getInstance().apply { timeInMillis = next!! }
+                ?: throw AssertionError("Expected non-null trigger")
+            val c = Calendar.getInstance().apply { timeInMillis = next }
             actual.add("${c.get(Calendar.DAY_OF_MONTH)}-${c.get(Calendar.HOUR_OF_DAY)}:${c.get(Calendar.MINUTE)}")
-            cursor = next + 1_000L
-        }
+            cursor = next + 1_000L        }
 
         assertEquals(
             listOf(
