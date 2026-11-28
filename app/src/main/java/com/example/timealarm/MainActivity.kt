@@ -67,6 +67,7 @@ class MainActivity : Activity() {
                 }
             }
         })
+
         root.addView(Button(this).apply {
             text = "2. Battery Settings (Unrestricted)"
             setOnClickListener {
@@ -222,11 +223,9 @@ class MainActivity : Activity() {
             val alignText = if (alarm.clockAligned) "Clock-Aligned (:00, :15...)" else "Relative"
 
             card.addView(TextView(this).apply {
-                text = "Every ${alarm.intervalMinutes} min • $alignText
-" +
-                       "Active Window: ${alarm.formatWindow()}
-" +
-                       "Next Fire: $nextFormatted"
+                text = "Every ${alarm.intervalMinutes} min - $alignText
+Active Window: ${alarm.formatWindow()}
+Next Fire: $nextFormatted"
                 setPadding(0, 6, 0, 6)
             })
 
