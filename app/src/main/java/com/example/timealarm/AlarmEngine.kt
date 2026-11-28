@@ -267,43 +267,32 @@ class SpeakTimeService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val engine = tts ?: return
-            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-            engine.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            engine.language = Locale.getDefault()
-            engine.setSpeechRate(prefs.getFloat(KEY_SPEECH_RATE, 1.0f))
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
 
-            val savedVoice = prefs.getString(KEY_VOICE_NAME, null)
-            if (!savedVoice.isNullOrEmpty()) {
-                engine.voices?.firstOrNull { it.name == savedVoice }?.let { engine.voice = it }
-            }
+        engine.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
+        engine.language = Locale.getDefault()
+        engine.setSpeechRate(prefs.getFloat(KEY_SPEECH_RATE, 1.0f))
 
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-
-                override fun onDone(utteranceId: String?) {
-                    stopSelf()
-                }
-
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    stopSelf()
-                }
-            })
-
-            val timeText = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
-            val prefix = if (alarmLabel.isNotBlank()) "$alarmLabel. " else ""
-            engine.speak(
-                "${prefix}The time is $timeText",
-                TextToSpeech.QUEUE_FLUSH,
-                null,
-                "time_alarm"
-            )
+        val savedVoice = prefs.getString(KEY_VOICE_NAME, null)
+        if (!savedVoice.isNullOrEmpty()) {
+            engine.voices?.firstOrNull { it.name == savedVoice }?.let { engine.voice = it }
         }
+
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { stopSelf() }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { stopSelf() }
+        })
+
+        val timeText = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+        val prefix = if (alarmLabel.isNotBlank()) "$alarmLabel. " else ""
+        engine.speak("${prefix}The time is $timeText", TextToSpeech.QUEUE_FLUSH, null, "time_alarm")
     }
 
     override fun onDestroy() {
