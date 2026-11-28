@@ -30,15 +30,16 @@ import java.util.Locale
 class MainActivity : Activity() {
     private var tts: TextToSpeech? = null
     private lateinit var prefs: SharedPreferences
-    private lateinit var alarmsContainer: LinearLayout
-    private var availableVoices: List<Voice> = emptyList()
+    private lateinit var alarmsBox: LinearLayout
+    private var voices: List<Voice> = emptyList()
     private val intervals = listOf(1, 5, 10, 15, 30, 60)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
 
-        val pad = (16 * resources.displayMetrics.density).toInt()
+        val d = resources.displayMetrics.density
+        val pad = (16 * d).toInt()
         val scroll = ScrollView(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -52,84 +53,109 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean(KEY_MASTER_ON, true)
             setPadding(0, 0, 0, pad / 2)
             setOnCheckedChangeListener { _, isOn ->
-                prefs.edit().putBoolean(KEY_MASTER_ON, isOn).apply()
+                prefs.edit()
+                    .putBoolean(KEY_MASTER_ON, isOn)
+                    .apply()
                 AlarmScheduler.syncAll(this@MainActivity)
                 renderAlarmList()
             }
         }
         root.addView(masterSwitch)
 
-        root.addView(Button(this).apply {
-            text = "1. Allow Exact Alarms"
-            setOnClickListener {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+        root.addView(
+            Button(this).apply {
+                text = "1. Allow Exact Alarms"
+                setOnClickListener {
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        val action = Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+                        startActivity(Intent(action))
+                    }
                 }
             }
-        })
+        )
 
-        root.addView(Button(this).apply {
-            text = "2. Battery Settings (Unrestricted)"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        root.addView(
+            Button(this).apply {
+                text = "2. Battery Settings (Unrestricted)"
+                setOnClickListener {
+                    val action = Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                    startActivity(Intent(action))
+                }
             }
-        })
+        )
 
-        root.addView(Button(this).apply {
-            text = "+ ADD NEW REPEATING ALARM"
-            setOnClickListener { showAddAlarmDialog() }
-        })
+        root.addView(
+            Button(this).apply {
+                text = "+ ADD NEW REPEATING ALARM"
+                setOnClickListener { showAddAlarmDialog() }
+            }
+        )
 
-        alarmsContainer = LinearLayout(this).apply {
+        alarmsBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, pad / 2, 0, pad / 2)
         }
-        root.addView(alarmsContainer)
+        root.addView(alarmsBox)
 
         val savedRate = prefs.getFloat(KEY_SPEECH_RATE, 1.0f)
         val speedLabel = TextView(this).apply {
-            text = "Speech speed: ${String.format(Locale.US, "%.2fx", savedRate)}"
+            val fmt = String.format(Locale.US, "%.2fx", savedRate)
+            text = "Speech speed: $fmt"
             setPadding(0, pad / 2, 0, 4)
         }
         root.addView(speedLabel)
 
-        root.addView(SeekBar(this).apply {
-            max = 15
-            progress = ((savedRate - 0.5f) * 10).toInt().coerceIn(0, 15)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
-                    val rate = 0.5f + (value * 0.1f)
-                    speedLabel.text = "Speech speed: ${String.format(Locale.US, "%.2fx", rate)}"
-                    if (fromUser) prefs.edit().putFloat(KEY_SPEECH_RATE, rate).apply()
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
-        })
+        root.addView(
+            SeekBar(this).apply {
+                max = 15
+                progress = ((savedRate - 0.5f) * 10).toInt().coerceIn(0, 15)
+                setOnSeekBarChangeListener(
+                    object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(sb: SeekBar?, v: Int, fromUser: Boolean) {
+                            val r = 0.5f + (v * 0.1f)
+                            val fmt = String.format(Locale.US, "%.2fx", r)
+                            speedLabel.text = "Speech speed: $fmt"
+                            if (fromUser) {
+                                prefs.edit().putFloat(KEY_SPEECH_RATE, r).apply()
+                            }
+                        }
 
-        root.addView(TextView(this).apply {
-            text = "Voice:"
-            setPadding(0, pad / 2, 0, 4)
-        })
+                        override fun onStartTrackingTouch(sb: SeekBar?) {}
+                        override fun onStopTrackingTouch(sb: SeekBar?) {}
+                    }
+                )
+            }
+        )
+
+        root.addView(
+            TextView(this).apply {
+                text = "Voice:"
+                setPadding(0, pad / 2, 0, 4)
+            }
+        )
         val voiceSpinner = Spinner(this)
         root.addView(voiceSpinner)
 
-        root.addView(Button(this).apply {
-            text = "Test Time Announcement Now"
-            setOnClickListener {
-                val engine = tts ?: return@setOnClickListener
-                engine.setSpeechRate(prefs.getFloat(KEY_SPEECH_RATE, 1.0f))
-                val savedVoice = prefs.getString(KEY_VOICE_NAME, null)
-                availableVoices.firstOrNull { it.name == savedVoice }?.let { engine.voice = it }
-                val now = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
-                engine.speak("The time is $now", TextToSpeech.QUEUE_FLUSH, null, "test")
+        root.addView(
+            Button(this).apply {
+                text = "Test Time Announcement Now"
+                setOnClickListener {
+                    val eng = tts ?: return@setOnClickListener
+                    val rate = prefs.getFloat(KEY_SPEECH_RATE, 1.0f)
+                    eng.setSpeechRate(rate)
+                    val vName = prefs.getString(KEY_VOICE_NAME, null)
+                    voices.firstOrNull { it.name == vName }?.let { eng.voice = it }
+                    val fmt = SimpleDateFormat("h:mm a", Locale.getDefault())
+                    val now = fmt.format(Date())
+                    eng.speak("The time is $now", TextToSpeech.QUEUE_FLUSH, null, "test")
+                }
             }
-        })
+        )
 
         setContentView(scroll)
 
         if (AlarmStorage.loadAlarms(this).isEmpty()) {
-            val defaultAlarm = VoiceAlarm(
+            val def = VoiceAlarm(
                 id = 101,
                 label = "Market Hours",
                 intervalMinutes = 15,
@@ -140,7 +166,7 @@ class MainActivity : Activity() {
                 clockAligned = true,
                 enabled = true
             )
-            AlarmStorage.saveAlarms(this, listOf(defaultAlarm))
+            AlarmStorage.saveAlarms(this, listOf(def))
             AlarmScheduler.syncAll(this)
         }
 
@@ -148,46 +174,57 @@ class MainActivity : Activity() {
 
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                val engine = tts ?: return@TextToSpeech
-                engine.language = Locale.getDefault()
-                availableVoices = engine.voices
+                val eng = tts ?: return@TextToSpeech
+                eng.language = Locale.getDefault()
+                voices = eng.voices
                     ?.filter { !it.isNetworkConnectionRequired }
                     ?.sortedBy { it.locale.displayName }
                     .orEmpty()
 
+                val labels = voices.mapIndexed { i, v ->
+                    val loc = v.locale.displayName
+                    "${i + 1}. $loc (${v.name})"
+                }
                 voiceSpinner.adapter = ArrayAdapter(
                     this,
                     android.R.layout.simple_spinner_dropdown_item,
-                    availableVoices.mapIndexed { i, v -> "${i + 1}. ${v.locale.displayName} (${v.name})" }
+                    labels
                 )
 
-                val savedVoice = prefs.getString(KEY_VOICE_NAME, null)
-                val idx = availableVoices.indexOfFirst { it.name == savedVoice }
-                if (idx >= 0) voiceSpinner.setSelection(idx)
-
-                voiceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                    override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                        availableVoices.getOrNull(pos)?.let {
-                            prefs.edit().putString(KEY_VOICE_NAME, it.name).apply()
-                        }
-                    }
-                    override fun onNothingSelected(p: AdapterView<*>?) {}
+                val saved = prefs.getString(KEY_VOICE_NAME, null)
+                val idx = voices.indexOfFirst { it.name == saved }
+                if (idx >= 0) {
+                    voiceSpinner.setSelection(idx)
                 }
+
+                voiceSpinner.onItemSelectedListener =
+                    object : AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                            voices.getOrNull(pos)?.let {
+                                prefs.edit().putString(KEY_VOICE_NAME, it.name).apply()
+                            }
+                        }
+
+                        override fun onNothingSelected(p: AdapterView<*>?) {}
+                    }
             }
         }
     }
 
     private fun renderAlarmList() {
-        alarmsContainer.removeAllViews()
+        alarmsBox.removeAllViews()
         val masterOn = prefs.getBoolean(KEY_MASTER_ON, true)
         val alarms = AlarmStorage.loadAlarms(this)
-        val pad = (12 * resources.displayMetrics.density).toInt()
+        val d = resources.displayMetrics.density
+        val pad = (12 * d).toInt()
 
         if (alarms.isEmpty()) {
-            alarmsContainer.addView(TextView(this).apply {
-                text = "No alarms yet. Tap '+ ADD NEW REPEATING ALARM'."
-                setPadding(0, pad, 0, pad)
-            })
+            alarmsBox.addView(
+                TextView(this).apply {
+                    text = "No alarms yet. Tap '+ ADD'."
+                    setPadding(0, pad, 0, pad)
+                }
+            )
             return
         }
 
@@ -199,58 +236,73 @@ class MainActivity : Activity() {
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 0, 0, pad / 2) }
+                )
+                lp.setMargins(0, 0, 0, pad / 2)
                 layoutParams = lp
             }
 
+            val active = masterOn && alarm.enabled
+            val state = if (active) "ACTIVE" else "OFF"
             val toggle = Switch(this).apply {
-                text = "${alarm.label} (${if (masterOn && alarm.enabled) "ACTIVE" else "OFF"})"
+                text = "${alarm.label} ($state)"
                 textSize = 16f
                 isChecked = alarm.enabled
                 setOnCheckedChangeListener { _, checked ->
-                    val updated = AlarmStorage.loadAlarms(this@MainActivity).map {
+                    val list = AlarmStorage.loadAlarms(this@MainActivity).map {
                         if (it.id == alarm.id) it.copy(enabled = checked) else it
                     }
-                    AlarmStorage.saveAlarms(this@MainActivity, updated)
+                    AlarmStorage.saveAlarms(this@MainActivity, list)
                     AlarmScheduler.syncAll(this@MainActivity)
                     renderAlarmList()
                 }
             }
             card.addView(toggle)
 
-            val nextMillis = AlarmScheduler.computeNextTriggerMillis(alarm, System.currentTimeMillis())
-            val nextFormatted = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(nextMillis))
-            val alignText = if (alarm.clockAligned) "Clock-Aligned (:00, :15...)" else "Relative"
+            val now = System.currentTimeMillis()
+            val nextMs = AlarmScheduler.computeNextTriggerMillis(alarm, now)
+            val fmt = SimpleDateFormat("hh:mm a", Locale.getDefault())
+            val nextStr = fmt.format(Date(nextMs))
+            val mode = if (alarm.clockAligned) "Clock-Aligned" else "Relative"
 
-            card.addView(TextView(this).apply {
-                text = "Every ${alarm.intervalMinutes} min - $alignText
-                Active Window: ${alarm.formatWindow()}
-                Next Fire: $nextFormatted"
-                setPadding(0, 6, 0, 6)
-            })
+            val line1 = "Every ${alarm.intervalMinutes}m ($mode)"
+            val line2 = "Active Window: ${alarm.formatWindow()}"
+            val line3 = "Next Fire: $nextStr"
 
-            card.addView(Button(this).apply {
-                text = "Delete Alarm"
-                setOnClickListener {
-                    AlarmScheduler.cancel(this@MainActivity, alarm.id)
-                    val remaining = AlarmStorage.loadAlarms(this@MainActivity).filter { it.id != alarm.id }
-                    AlarmStorage.saveAlarms(this@MainActivity, remaining)
-                    renderAlarmList()
+            card.addView(
+                TextView(this).apply {
+                    text = listOf(line1, line2, line3).joinToString(separator = "\n")
+                    setPadding(0, 6, 0, 6)
                 }
-            })
+            )
 
-            alarmsContainer.addView(card)
+            card.addView(
+                Button(this).apply {
+                    text = "Delete Alarm"
+                    setOnClickListener {
+                        AlarmScheduler.cancel(this@MainActivity, alarm.id)
+                        val left = AlarmStorage.loadAlarms(this@MainActivity)
+                            .filter { it.id != alarm.id }
+                        AlarmStorage.saveAlarms(this@MainActivity, left)
+                        renderAlarmList()
+                    }
+                }
+            )
+
+            alarmsBox.addView(card)
         }
     }
 
     private fun showAddAlarmDialog() {
-        val pad = (16 * resources.displayMetrics.density).toInt()
+        val d = resources.displayMetrics.density
+        val pad = (16 * d).toInt()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
 
-        val labelInput = EditText(this).apply { hint = "Label (e.g., Trading, Hydration, Study)" }
+        val labelInput = EditText(this).apply {
+            hint = "Label (e.g., Trading, Study)"
+        }
         box.addView(labelInput)
 
         val intervalSpinner = Spinner(this).apply {
@@ -264,7 +316,7 @@ class MainActivity : Activity() {
         box.addView(intervalSpinner)
 
         val alignedCheck = CheckBox(this).apply {
-            text = "Clock-aligned (snap to :00, :15, :30, :45)"
+            text = "Clock-aligned (:00, :15, :30, :45)"
             isChecked = true
         }
         box.addView(alignedCheck)
@@ -277,10 +329,15 @@ class MainActivity : Activity() {
         val startBtn = Button(this).apply {
             text = "Start Time: 09:00"
             setOnClickListener {
-                TimePickerDialog(this@MainActivity, { _, h, m ->
-                    startH = h; startM = m
-                    text = String.format(Locale.US, "Start Time: %02d:%02d", h, m)
-                }, startH, startM, true).show()
+                TimePickerDialog(
+                    this@MainActivity,
+                    { _, h, m ->
+                        startH = h
+                        startM = m
+                        text = String.format(Locale.US, "Start Time: %02d:%02d", h, m)
+                    },
+                    startH, startM, true
+                ).show()
             }
         }
         box.addView(startBtn)
@@ -288,10 +345,15 @@ class MainActivity : Activity() {
         val endBtn = Button(this).apply {
             text = "End Time: 18:00"
             setOnClickListener {
-                TimePickerDialog(this@MainActivity, { _, h, m ->
-                    endH = h; endM = m
-                    text = String.format(Locale.US, "End Time: %02d:%02d", h, m)
-                }, endH, endM, true).show()
+                TimePickerDialog(
+                    this@MainActivity,
+                    { _, h, m ->
+                        endH = h
+                        endM = m
+                        text = String.format(Locale.US, "End Time: %02d:%02d", h, m)
+                    },
+                    endH, endM, true
+                ).show()
             }
         }
         box.addView(endBtn)
@@ -301,11 +363,15 @@ class MainActivity : Activity() {
             .setView(box)
             .setPositiveButton("Save") { _, _ ->
                 val list = AlarmStorage.loadAlarms(this)
-                val nextId = (list.maxOfOrNull { it.id } ?: 100) + 1
+                val maxId = list.maxOfOrNull { it.id }
+                val nextId = (maxId ?: 100) + 1
+                val rawLabel = labelInput.text.toString().trim()
+                val name = rawLabel.ifEmpty { "Alarm ${list.size + 1}" }
+                val pos = intervalSpinner.selectedItemPosition
                 val newAlarm = VoiceAlarm(
                     id = nextId,
-                    label = labelInput.text.toString().trim().ifEmpty { "Alarm ${list.size + 1}" },
-                    intervalMinutes = intervals[intervalSpinner.selectedItemPosition],
+                    label = name,
+                    intervalMinutes = intervals[pos],
                     startHour = startH,
                     startMinute = startM,
                     endHour = endH,
