@@ -224,8 +224,8 @@ class MainActivity : Activity() {
 
             card.addView(TextView(this).apply {
                 text = "Every ${alarm.intervalMinutes} min - $alignText
-Active Window: ${alarm.formatWindow()}
-Next Fire: $nextFormatted"
+                Active Window: ${alarm.formatWindow()}
+                Next Fire: $nextFormatted"
                 setPadding(0, 6, 0, 6)
             })
 
