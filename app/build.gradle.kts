@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.timealarm"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
@@ -32,6 +32,5 @@ android {
 }
 
 dependencies {
-    // Uses built-in Android SDK APIs only — zero external library bloat
+    testImplementation("junit:junit:4.13.2")
 }
-
